@@ -82,4 +82,10 @@ PowerToys.FancyZonesEditor.exe
 PowerToys.WorkspacesEditor.exe
 PrusaSlicer.exe
 codex-computer-use-swift.exe
+WhatsApp.Root.exe
+WmiPrvSE.exe
+claude.exe
+cmd.exe
+wsl.exe
+
 
