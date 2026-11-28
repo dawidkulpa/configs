@@ -87,5 +87,8 @@ WmiPrvSE.exe
 claude.exe
 cmd.exe
 wsl.exe
+Bitwarden.exe
+OAWrapper.exe
+desktop_proxy.exe
 
 
