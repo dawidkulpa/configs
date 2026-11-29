@@ -90,5 +90,5 @@ wsl.exe
 Bitwarden.exe
 OAWrapper.exe
 desktop_proxy.exe
-
-
+# WSL / Docker Desktop VM: runs vLLM and the ASR on the GPU, never a game (#1751)
+vmwp.exe
