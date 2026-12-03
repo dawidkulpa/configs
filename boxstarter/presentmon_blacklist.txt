@@ -92,3 +92,6 @@ OAWrapper.exe
 desktop_proxy.exe
 # WSL / Docker Desktop VM: runs vLLM and the ASR on the GPU, never a game (#1751)
 vmwp.exe
+# False positives seen by the game guard (#1751): ssh-add 2026-12-03, SoftwareUpdateNotificationSetting 2026-12-01
+ssh-add.exe
+SoftwareUpdateNotificationSetting.exe
