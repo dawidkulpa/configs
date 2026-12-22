@@ -95,3 +95,4 @@ vmwp.exe
 # False positives seen by the game guard (#1751): ssh-add 2026-12-03, SoftwareUpdateNotificationSetting 2026-12-01
 ssh-add.exe
 SoftwareUpdateNotificationSetting.exe
+rpi-imager.exe
