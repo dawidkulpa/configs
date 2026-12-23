@@ -96,3 +96,4 @@ vmwp.exe
 ssh-add.exe
 SoftwareUpdateNotificationSetting.exe
 rpi-imager.exe
+MovieStudioPlatinum160.exe
