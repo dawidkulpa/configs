@@ -61,6 +61,7 @@ PresentMon game performance metrics pipeline:
 - **Self-test**: `python presentmon_exporter.py --test` — validates CSV parsing, metrics, and endpoint without requiring PresentMon binary or live games
 - **Config**: Environment variables `PRESENTMON_PATH`, `PRESENTMON_METRICS_PORT`, `PRESENTMON_STALE_TIMEOUT`, `PRESENTMON_BLACKLIST_PATH`
 - **Blacklist**: `presentmon_blacklist.txt` — plain-text file, one exe per line. Entries passed as `--exclude` args to PresentMon CLI (filters at ETW capture level). Python fallback filter as defense-in-depth. File auto-reloaded on PresentMon subprocess restart.
+- **Application names**: PresentMon can keep the name of an ended process when Windows reuses its id, so the exporter asks Windows for the name behind each frame's `ProcessID`. Each correction is one line in `exporter.log`. `--exclude` still works on PresentMon's own names.
 - **Install dir**: `C:\Apps\PresentMonExporter\`
 
 ## ANTI-PATTERNS

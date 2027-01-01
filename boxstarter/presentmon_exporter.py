@@ -1,5 +1,6 @@
 # PresentMon frame metrics → Prometheus exporter. See AGENTS.md for documentation.
 import csv
+import ctypes
 import os
 import socket
 import subprocess
@@ -74,6 +75,46 @@ def load_blacklist(path):
 def is_blacklisted(app, blacklist):
     normalized = app.casefold().removesuffix(".exe")
     return any(entry.casefold().removesuffix(".exe") == normalized for entry in blacklist)
+
+
+def process_name(pid):
+    """Return the executable name Windows has for a process id, None when that process has ended.
+
+    Raises PermissionError when the process exists but Windows refuses to name it."""
+    query_limited_information = 0x1000
+    error_access_denied = 5
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel32.OpenProcess(query_limited_information, False, pid)
+    if not handle:
+        if ctypes.get_last_error() == error_access_denied:
+            raise PermissionError(pid)
+        return None
+    try:
+        path = ctypes.create_unicode_buffer(32768)
+        size = ctypes.c_ulong(len(path))
+        if not kernel32.QueryFullProcessImageNameW(ctypes.c_void_p(handle), 0, path, ctypes.byref(size)):
+            return None
+        return path.value.rsplit("\\", 1)[-1]
+    finally:
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+
+
+def presenting_app(row, corrected, lookup=process_name):
+    """Return the name of the application behind a frame, None when its process has ended.
+
+    PresentMon keeps the name of an ended process when Windows gives its id to a new one."""
+    reported = os.path.basename(row.get("Application", "").strip())
+    pid = int(row["ProcessID"])
+    try:
+        actual = lookup(pid)
+    except PermissionError:
+        return reported
+    if actual and actual.casefold() != reported.casefold() and (pid, reported, actual) not in corrected:
+        corrected.add((pid, reported, actual))
+        sys.stderr.write("PresentMon reported process " + str(pid) + " as " + reported + ", it is " + actual + "\n")
+        sys.stderr.flush()
+    return actual
 
 
 def build_test_metrics(registry):
@@ -207,6 +248,7 @@ def read_presentmon(metrics, seen, lock):
             command.extend(["--exclude", entry])
         process = None
         headers = None
+        corrected = set()
         try:
             process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
             metrics["up"].set(1)
@@ -223,7 +265,7 @@ def read_presentmon(metrics, seen, lock):
                 parsed = parse_csv_line(headers, line)
                 if not parsed:
                     continue
-                app = os.path.basename(parsed.get("Application", "").strip())
+                app = presenting_app(parsed, corrected)
                 if not app:
                     continue
                 if is_blacklisted(app, blacklist):
@@ -377,6 +419,27 @@ def run_tests():
         idx = cmd_j.index("--exclude")
         if cmd_j[idx + 1] != "Code.exe" or cmd_j[idx + 3] != "dwm.exe":
             raise Exception("Test J failed: --exclude values wrong: " + str(cmd_j))
+        corrected = set()
+        frame = {"Application": "nvidia-smi.exe", "ProcessID": "4242"}
+        if presenting_app(frame, corrected, lambda pid: {4242: "chrome.exe"}[pid]) != "chrome.exe":
+            raise Exception("Test 18 failed: a reused process id kept the name of the ended process")
+        if corrected != {(4242, "nvidia-smi.exe", "chrome.exe")}:
+            raise Exception("Test 18 failed: " + str(corrected))
+        if presenting_app(frame, corrected, lambda pid: None) is not None:
+            raise Exception("Test 19 failed: a frame of an ended process was kept")
+
+        def refuse(pid):
+            raise PermissionError(pid)
+
+        if presenting_app({"Application": "cs2.exe", "ProcessID": "7"}, corrected, refuse) != "cs2.exe":
+            raise Exception("Test 20 failed: a process Windows refuses to name lost its PresentMon name")
+        if sys.platform == "win32":
+            if process_name(os.getpid()).casefold() != os.path.basename(sys.executable).casefold():
+                raise Exception("Test 21 failed: " + str(process_name(os.getpid())))
+            ended = subprocess.Popen([sys.executable, "-c", ""])
+            ended.wait()
+            if process_name(ended.pid) is not None:
+                raise Exception("Test 21 failed: an ended process still has a name")
         print("All tests passed")
         sys.exit(0)
     except Exception as e:
