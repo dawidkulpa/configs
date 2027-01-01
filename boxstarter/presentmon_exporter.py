@@ -85,26 +85,31 @@ def process_name(pid):
     error_access_denied = 5
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.OpenProcess.restype = ctypes.c_void_p
-    handle = kernel32.OpenProcess(query_limited_information, False, pid)
-    if not handle:
+
+    def no_name():
         if ctypes.get_last_error() == error_access_denied:
             raise PermissionError(pid)
-        return None
+
+    handle = kernel32.OpenProcess(query_limited_information, False, pid)
+    if not handle:
+        return no_name()
     try:
         path = ctypes.create_unicode_buffer(32768)
         size = ctypes.c_ulong(len(path))
         if not kernel32.QueryFullProcessImageNameW(ctypes.c_void_p(handle), 0, path, ctypes.byref(size)):
-            return None
+            return no_name()
         return path.value.rsplit("\\", 1)[-1]
     finally:
         kernel32.CloseHandle(ctypes.c_void_p(handle))
 
 
 def presenting_app(row, corrected, lookup=process_name):
-    """Return the name of the application behind a frame, None when its process has ended.
+    """Return the name of the application behind a frame, None when its process has ended or the row names none.
 
     PresentMon keeps the name of an ended process when Windows gives its id to a new one."""
     reported = os.path.basename(row.get("Application", "").strip())
+    if not row["ProcessID"].isdigit():
+        return None
     pid = int(row["ProcessID"])
     try:
         actual = lookup(pid)
@@ -433,13 +438,15 @@ def run_tests():
 
         if presenting_app({"Application": "cs2.exe", "ProcessID": "7"}, corrected, refuse) != "cs2.exe":
             raise Exception("Test 20 failed: a process Windows refuses to name lost its PresentMon name")
+        if presenting_app({"Application": "Application", "ProcessID": "ProcessID"}, corrected, refuse) is not None:
+            raise Exception("Test 21 failed: a repeated header was taken for a frame")
         if sys.platform == "win32":
             if process_name(os.getpid()).casefold() != os.path.basename(sys.executable).casefold():
-                raise Exception("Test 21 failed: " + str(process_name(os.getpid())))
+                raise Exception("Test 22 failed: " + str(process_name(os.getpid())))
             ended = subprocess.Popen([sys.executable, "-c", ""])
             ended.wait()
             if process_name(ended.pid) is not None:
-                raise Exception("Test 21 failed: an ended process still has a name")
+                raise Exception("Test 22 failed: an ended process still has a name")
         print("All tests passed")
         sys.exit(0)
     except Exception as e:
